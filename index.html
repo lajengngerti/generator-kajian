@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator & Daftar Kajian</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, getDocs, query, orderBy, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        // GANTI DENGAN KONFIGURASI ANDA
+        const firebaseConfig = {
+            apiKey: "AIzaSyDGNwLkzw_pC9H_FB-EUCKXz1AICzGEpFU",
+            authDomain: "poster-kajian.firebaseapp.com",
+            projectId: "poster-kajian",
+            storageBucket: "poster-kajian.firebasestorage.app",
+            messagingSenderId: "504512576497",
+            appId: "1:504512576497:web:469871cafbc1e753822250",
+            measurementId: "G-CXH2KMSXPL"
+        };
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // --- FUNGSI GENERATE ---
+        window.generatePrompt = (mode) => {
+            const data = {
+                tema: document.getElementById('tema').value || "Tema Kajian",
+                ustadz: document.getElementById('ustadz').value || "Nama Ustadz",
+                tanggal: document.getElementById('tanggal').value || "Tanggal",
+                jam: (document.getElementById('jam').value || "Jam") + " " + document.getElementById('zonaWaktu').value,
+                tempat: document.getElementById('tempat').value || "Tempat",
+                bg: document.getElementById('bgTemplate').value,
+                ratio: document.getElementById('ratio').value
+            };
+
+            const resultArea = document.getElementById('result');
+            if (mode === 'json') {
+                resultArea.value = JSON.stringify(data, null, 4);
+            } else {
+                resultArea.value = `Professional Islamic poster, ${data.bg}. Title: "${data.tema}", Speaker: "${data.ustadz}", Date: "${data.tanggal}", Time: "${data.jam}", Location: "${data.tempat}". ${data.ratio};`;
+            }
+        };
+
+        // --- FUNGSI COPY ---
+        window.copyToClipboard = () => {
+            const res = document.getElementById("result");
+            if (!res.value) { alert("Generate dulu datanya!"); return; }
+            res.select();
+            document.execCommand("copy");
+            alert("Berhasil disalin!");
+        };
+
+        // --- FUNGSI FIREBASE ---
+        window.saveToFirestore = async () => {
+            const data = {
+                tema: document.getElementById('tema').value || "Tanpa Tema",
+                ustadz: document.getElementById('ustadz').value || "Ustadz",
+                tanggal: document.getElementById('tanggal').value || "-",
+                dibuat: new Date()
+            };
+            try {
+                await addDoc(collection(db, "kajian"), data);
+                alert("Berhasil disimpan!");
+                loadKajian();
+            } catch (e) {
+                alert("Gagal: " + e.message);
+            }
+        };
+
+        window.loadKajian = async () => {
+            const listContainer = document.getElementById('daftar-kajian');
+            listContainer.innerHTML = "Memuat...";
+            try {
+                const q = query(collection(db, "kajian"), orderBy("dibuat", "desc"));
+                const querySnapshot = await getDocs(q);
+                listContainer.innerHTML = "";
+                querySnapshot.forEach((docSnap) => {
+                    const kajian = docSnap.data();
+                    listContainer.innerHTML += `
+                        <div class="p-4 bg-emerald-50 rounded-lg border border-emerald-100 mb-2 flex justify-between items-center">
+                            <div>
+                                <h3 class="font-bold text-emerald-900">${kajian.tema}</h3>
+                                <p class="text-sm text-emerald-700">${kajian.ustadz} | ${kajian.tanggal}</p>
+                            </div>
+                            <button onclick="hapusKajian('${docSnap.id}')" class="text-red-500 font-bold">Hapus</button>
+                        </div>
+                    `;
+                });
+            } catch (e) {
+                listContainer.innerHTML = "Gagal memuat data.";
+            }
+        };
+        window.hapusKajian = async (id) => {
+            if(confirm("Yakin hapus?")) {
+                await deleteDoc(doc(db, "kajian", id));
+                loadKajian();
+            }
+        };
+        window.onload = loadKajian;
+    </script>
+</head>
+<body class="bg-slate-50 p-6">
+    <div class="max-w-2xl mx-auto space-y-8">
+        <div class="bg-white p-8 rounded-2xl shadow-lg">
+            <h1 class="text-2xl font-bold text-emerald-900 mb-6">Generator Prompt</h1>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <select id="ratio" class="w-full p-2 border rounded-lg col-span-2">
+                    <option value="--ar 3:4">3:4</option>
+                    <option value="--ar 4:5">4:5</option>
+                </select>
+                <input type="text" id="tema" placeholder="Tema Kajian" class="p-2 border rounded-lg w-full col-span-2">
+                <input type="text" id="ustadz" placeholder="Nama Ustadz" class="p-2 border rounded-lg w-full col-span-2">
+                <input type="date" id="tanggal" class="p-2 border rounded-lg w-full">
+                <div class="flex gap-2">
+                    <input type="time" id="jam" class="p-2 border rounded-lg w-full">
+                    <select id="zonaWaktu"><option>WIB</option><option>WITA</option></select>
+                </div>
+                <input type="text" id="tempat" placeholder="Tempat" class="p-2 border rounded-lg w-full col-span-2">
+                <select id="bgTemplate" class="w-full p-2 border rounded-lg col-span-2">
+                    <option value="minimalist mosque">Masjid Minimalis</option>
+                    <option value="luxury islamic pattern">Geometris Mewah</option>
+                </select>
+                <button onclick="generatePrompt('text')" class="bg-emerald-700 text-white py-3 rounded-lg font-bold">Generate Prompt</button>
+                <button onclick="generatePrompt('json')" class="bg-slate-700 text-white py-3 rounded-lg font-bold">Generate JSON</button>
+                <button onclick="saveToFirestore()" class="bg-blue-600 text-white py-3 rounded-lg font-bold col-span-2">Simpan ke DB</button>
+            </div>
+            <textarea id="result" readonly class="w-full mt-4 p-4 bg-slate-100 rounded-lg h-24"></textarea>
+            <button onclick="copyToClipboard()" class="w-full mt-2 bg-emerald-100 text-emerald-800 py-2 rounded-lg font-bold">Salin ke Clipboard</button>
+        </div>
+
+        <div class="bg-white p-8 rounded-2xl shadow-lg">
+            <h2 class="text-xl font-bold text-emerald-900 mb-4">Daftar Kajian</h2>
+            <div id="daftar-kajian" class="space-y-2"></div>
+        </div>
+    </div>
+</body>
+</html>
